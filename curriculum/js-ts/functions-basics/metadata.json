@@ -10,10 +10,13 @@
     "Define a function",
     "Return computed values"
   ],
-  "passThreshold": 100,
+  "passThreshold": 90,
   "hintPenalty": {
     "tier1": 10,
     "tier2": 20,
     "tier3": 30
+  },
+  "workspace": {
+    "visibleFiles": ["src/lesson.ts"]
   }
 }

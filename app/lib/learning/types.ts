@@ -6,6 +6,17 @@ export interface HintPenalty {
   tier3: number;
 }
 
+export interface LessonWorkspaceCapabilities {
+  preview: boolean;
+  database: boolean;
+  terminal: boolean;
+}
+
+export interface LessonWorkspaceConfig {
+  visibleFiles: string[];
+  capabilities: LessonWorkspaceCapabilities;
+}
+
 export interface LessonMetadata {
   track: string;
   lessonSlug: string;
@@ -17,6 +28,7 @@ export interface LessonMetadata {
   learningObjectives: string[];
   passThreshold: number;
   hintPenalty: HintPenalty;
+  workspace: LessonWorkspaceConfig;
 }
 
 export interface LessonBundle {

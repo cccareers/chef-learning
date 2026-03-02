@@ -10,6 +10,7 @@ interface ScoreBreakdown {
 interface ChecksPanelProps {
   visibleStatus: string;
   submissionStatus: string;
+  passThreshold: number;
   visibleChecks: CheckAssertionResult[];
   hiddenFeedback?: string;
   scoreBreakdown?: ScoreBreakdown;
@@ -21,6 +22,7 @@ interface ChecksPanelProps {
 export function ChecksPanel({
   visibleStatus,
   submissionStatus,
+  passThreshold,
   visibleChecks,
   hiddenFeedback,
   scoreBreakdown,
@@ -34,6 +36,7 @@ export function ChecksPanel({
       <div className="space-y-1 text-xs text-content-secondary">
         <p>Visible: {visibleStatus}</p>
         <p>Submission: {submissionStatus}</p>
+        <p>Required to pass: {passThreshold}/100</p>
       </div>
 
       {visibleChecks.length > 0 ? (
@@ -55,7 +58,8 @@ export function ChecksPanel({
 
       {scoreBreakdown ? (
         <p className="mt-2 text-xs text-content-secondary">
-          Score: {scoreBreakdown.finalScore} (base {scoreBreakdown.baseScore} - hints {scoreBreakdown.hintPenalty})
+          Score: {scoreBreakdown.finalScore}/100 (required {passThreshold}, base {scoreBreakdown.baseScore} - hints{' '}
+          {scoreBreakdown.hintPenalty})
         </p>
       ) : null}
 

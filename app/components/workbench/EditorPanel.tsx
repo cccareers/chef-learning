@@ -39,6 +39,7 @@ interface EditorPanelProps {
   onFileSave?: OnEditorSave;
   onFileReset?: () => void;
   terminalInitializationOptions?: TerminalInitializationOptions;
+  terminalEnabled?: boolean;
 }
 
 const DEFAULT_EDITOR_SIZE = 100 - DEFAULT_TERMINAL_SIZE;
@@ -58,11 +59,12 @@ export const EditorPanel = memo(function EditorPanel({
   onFileSave,
   onFileReset,
   terminalInitializationOptions,
+  terminalEnabled = true,
 }: EditorPanelProps) {
   renderLogger.trace('EditorPanel');
 
   const theme = useStore(themeStore);
-  const showTerminal = useStore(workbenchStore.showTerminal);
+  const showTerminal = terminalEnabled && useStore(workbenchStore.showTerminal);
 
   const activeFileSegments = useMemo(() => {
     if (!editorDocument) {
@@ -132,8 +134,12 @@ export const EditorPanel = memo(function EditorPanel({
           </Panel>
         </PanelGroup>
       </Panel>
-      <PanelResizeHandle />
-      <TerminalTabs {...terminalInitializationOptions} />
+      {terminalEnabled && (
+        <>
+          <PanelResizeHandle />
+          <TerminalTabs {...terminalInitializationOptions} />
+        </>
+      )}
     </PanelGroup>
   );
 });

@@ -26,6 +26,11 @@ import type { TerminalInitializationOptions } from '~/types/terminal';
 import { getAbsolutePath } from 'chef-agent/utils/workDir';
 import { PlusIcon, Cross2Icon } from '@radix-ui/react-icons';
 import { CommandLineIcon } from '@heroicons/react/24/outline';
+import {
+  filterFilesForLearning,
+  learningWorkspacePolicyStore,
+  normalizeVisibleFilesAllowlist,
+} from '~/lib/stores/learningWorkspacePolicy';
 
 interface WorkspaceProps {
   chatStarted?: boolean;
@@ -68,6 +73,8 @@ export const Workbench = memo(function Workbench({
   const unsavedFiles = useStore(workbenchStore.unsavedFiles);
   const files = useStore(workbenchStore.files);
   const selectedView = useStore(workbenchStore.currentView);
+  const learningWorkspacePolicy = useStore(learningWorkspacePolicyStore);
+  const convexProject = useStore(convexProjectStore);
 
   const following = useStore(workbenchStore.followingStreamedCode);
 
@@ -75,19 +82,67 @@ export const Workbench = memo(function Workbench({
 
   const [previewPanes, setPreviewPanes] = useState<string[]>(() => [randomId()]);
 
+  const visibleFilesAllowlist = useMemo(
+    () =>
+      learningWorkspacePolicy?.visibleFiles
+        ? normalizeVisibleFilesAllowlist(learningWorkspacePolicy.visibleFiles)
+        : null,
+    [learningWorkspacePolicy],
+  );
+  const filteredFiles = useMemo(
+    () => (visibleFilesAllowlist ? filterFilesForLearning(files, visibleFilesAllowlist) : files),
+    [files, visibleFilesAllowlist],
+  );
+  const previewEnabled = learningWorkspacePolicy ? learningWorkspacePolicy.capabilities.preview : true;
+  const databaseEnabled = learningWorkspacePolicy ? learningWorkspacePolicy.capabilities.database : true;
+  const terminalEnabled = learningWorkspacePolicy ? learningWorkspacePolicy.capabilities.terminal : true;
+
   const setSelectedView = (view: WorkbenchViewType) => {
     workbenchStore.currentView.set(view);
   };
 
   useEffect(() => {
-    if (hasPreview) {
+    if (previewEnabled && hasPreview) {
       setSelectedView('preview');
     }
-  }, [hasPreview]);
+  }, [hasPreview, previewEnabled]);
 
   useEffect(() => {
-    workbenchStore.setDocuments(files);
-  }, [files]);
+    workbenchStore.setDocuments(filteredFiles);
+  }, [filteredFiles]);
+
+  useEffect(() => {
+    if (terminalEnabled) {
+      return;
+    }
+    workbenchStore.toggleTerminal(false);
+  }, [terminalEnabled]);
+
+  useEffect(() => {
+    if (selectedView === 'preview' && !previewEnabled) {
+      setSelectedView('code');
+      return;
+    }
+    if (selectedView === 'dashboard' && !(databaseEnabled && convexProject !== null)) {
+      setSelectedView('code');
+    }
+  }, [convexProject, databaseEnabled, previewEnabled, selectedView]);
+
+  useEffect(() => {
+    if (!visibleFilesAllowlist || visibleFilesAllowlist.size === 0) {
+      return;
+    }
+    if (selectedFile && visibleFilesAllowlist.has(selectedFile)) {
+      return;
+    }
+    for (const filePath of visibleFilesAllowlist.values()) {
+      const entry = Object.entries(filteredFiles).find(([candidatePath]) => candidatePath === filePath)?.[1];
+      if (entry?.type === 'file') {
+        workbenchStore.setSelectedFile(filePath as any);
+        break;
+      }
+    }
+  }, [filteredFiles, selectedFile, visibleFilesAllowlist]);
   const currentDocumentPath = currentDocument?.filePath;
 
   const onEditorChange = useCallback<OnEditorChange>(
@@ -117,10 +172,13 @@ export const Workbench = memo(function Workbench({
   }, []);
 
   const onFileSelect = useCallback((filePath: string | undefined) => {
+    if (visibleFilesAllowlist && filePath && !visibleFilesAllowlist.has(filePath)) {
+      return;
+    }
     workbenchStore.followingStreamedCode.set(false);
     const absPath = filePath ? getAbsolutePath(filePath) : undefined;
     workbenchStore.setSelectedFile(absPath);
-  }, []);
+  }, [visibleFilesAllowlist]);
 
   const onFileSave = useCallback(() => {
     workbenchStore.saveCurrentDocument().catch((err) => {
@@ -133,7 +191,7 @@ export const Workbench = memo(function Workbench({
     workbenchStore.resetCurrentDocument();
   }, []);
 
-  const showDashboard = useStore(convexProjectStore) !== null;
+  const showDashboard = databaseEnabled && convexProject !== null;
 
   const sliderOptions: SliderOptions<WorkbenchViewType> = useMemo(
     () => ({
@@ -142,10 +200,14 @@ export const Workbench = memo(function Workbench({
           value: 'code',
           text: 'Code',
         },
-        {
-          value: 'preview',
-          text: 'Preview',
-        },
+        ...(previewEnabled
+          ? [
+              {
+                value: 'preview' as const,
+                text: 'Preview',
+              },
+            ]
+          : []),
         ...(showDashboard
           ? [
               {
@@ -161,7 +223,7 @@ export const Workbench = memo(function Workbench({
           : []),
       ],
     }),
-    [showDashboard],
+    [previewEnabled, showDashboard],
   );
 
   // TODO get rid of fileHistory since we don't use it
@@ -192,7 +254,7 @@ export const Workbench = memo(function Workbench({
                 <div className="flex items-center border-b px-3 py-2">
                   <Slider selected={selectedView} options={sliderOptions} setSelected={setSelectedView} />
                   <div className="ml-auto" />
-                  {selectedView === 'code' && (
+                  {selectedView === 'code' && terminalEnabled && (
                     <div className="flex overflow-y-auto">
                       <BackupStatusIndicator />
                       <div className="w-4" />
@@ -207,7 +269,7 @@ export const Workbench = memo(function Workbench({
                       </PanelHeaderButton>
                     </div>
                   )}
-                  {selectedView === 'preview' && (
+                  {selectedView === 'preview' && previewEnabled && (
                     <PanelHeaderButton
                       className="mr-1 text-sm"
                       onClick={() => {
@@ -228,13 +290,13 @@ export const Workbench = memo(function Workbench({
                   />
                 </div>
                 <div className="relative flex-1 overflow-hidden">
-                  <View {...slidingPosition({ view: 'code', selectedView, showDashboard })}>
+                  <View {...slidingPosition({ view: 'code', selectedView, showDashboard, previewEnabled })}>
                     <EditorPanel
                       editorDocument={currentDocument}
                       isStreaming={isStreaming}
                       scrollToDocAppend={following && isStreaming}
                       selectedFile={selectedFile}
-                      files={files}
+                      files={filteredFiles}
                       unsavedFiles={unsavedFiles}
                       fileHistory={fileHistory}
                       onFileSelect={onFileSelect}
@@ -244,23 +306,26 @@ export const Workbench = memo(function Workbench({
                       onFileSave={onFileSave}
                       onFileReset={onFileReset}
                       terminalInitializationOptions={terminalInitializationOptions}
+                      terminalEnabled={terminalEnabled}
                     />
                   </View>
-                  <View {...slidingPosition({ view: 'preview', selectedView, showDashboard })}>
-                    <Allotment vertical minSize={150}>
-                      {previewPanes.map((paneId) => (
-                        <Preview
-                          key={paneId}
-                          showClose={previewPanes.length > 1}
-                          onClose={() => {
-                            setPreviewPanes(previewPanes.filter((id) => id !== paneId));
-                          }}
-                        />
-                      ))}
-                    </Allotment>
-                  </View>
+                  {previewEnabled && (
+                    <View {...slidingPosition({ view: 'preview', selectedView, showDashboard, previewEnabled })}>
+                      <Allotment vertical minSize={150}>
+                        {previewPanes.map((paneId) => (
+                          <Preview
+                            key={paneId}
+                            showClose={previewPanes.length > 1}
+                            onClose={() => {
+                              setPreviewPanes(previewPanes.filter((id) => id !== paneId));
+                            }}
+                          />
+                        ))}
+                      </Allotment>
+                    </View>
+                  )}
                   {showDashboard && (
-                    <View {...slidingPosition({ view: 'dashboard', selectedView, showDashboard })}>
+                    <View {...slidingPosition({ view: 'dashboard', selectedView, showDashboard, previewEnabled })}>
                       <Dashboard />
                     </View>
                   )}
@@ -291,12 +356,18 @@ function slidingPosition({
   view,
   selectedView,
   showDashboard,
+  previewEnabled,
 }: {
   view: WorkbenchViewType;
   selectedView: WorkbenchViewType;
   showDashboard: boolean;
+  previewEnabled: boolean;
 }) {
-  const tabsInOrder: WorkbenchViewType[] = ['code', 'preview', ...(showDashboard ? ['dashboard' as const] : [])];
+  const tabsInOrder: WorkbenchViewType[] = [
+    'code',
+    ...(previewEnabled ? (['preview'] as const) : []),
+    ...(showDashboard ? (['dashboard'] as const) : []),
+  ];
 
   const viewIndex = tabsInOrder.indexOf(view);
   const selectedViewIndex = tabsInOrder.indexOf(selectedView);

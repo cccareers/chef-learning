@@ -1,6 +1,13 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { HintPenalty, LessonBundle, LessonDifficulty, LessonMetadata } from './types';
+import type {
+  HintPenalty,
+  LessonBundle,
+  LessonDifficulty,
+  LessonMetadata,
+  LessonWorkspaceCapabilities,
+  LessonWorkspaceConfig,
+} from './types';
 
 const CURRICULUM_ROOT = path.resolve(process.cwd(), 'curriculum');
 
@@ -30,6 +37,55 @@ function parseHintPenalty(value: unknown): HintPenalty {
   return { tier1, tier2, tier3 };
 }
 
+function parseLessonWorkspaceCapabilities(value: unknown): LessonWorkspaceCapabilities {
+  if (value === undefined) {
+    return { preview: false, database: false, terminal: false };
+  }
+  if (!isObject(value)) {
+    throw new Error('metadata.workspace.capabilities must be an object when provided');
+  }
+
+  const parsed: LessonWorkspaceCapabilities = { preview: false, database: false, terminal: false };
+
+  if (value.preview !== undefined) {
+    if (typeof value.preview !== 'boolean') {
+      throw new Error('metadata.workspace.capabilities.preview must be a boolean');
+    }
+    parsed.preview = value.preview;
+  }
+  if (value.database !== undefined) {
+    if (typeof value.database !== 'boolean') {
+      throw new Error('metadata.workspace.capabilities.database must be a boolean');
+    }
+    parsed.database = value.database;
+  }
+  if (value.terminal !== undefined) {
+    if (typeof value.terminal !== 'boolean') {
+      throw new Error('metadata.workspace.capabilities.terminal must be a boolean');
+    }
+    parsed.terminal = value.terminal;
+  }
+
+  return parsed;
+}
+
+function parseLessonWorkspaceConfig(value: unknown): LessonWorkspaceConfig {
+  if (!isObject(value)) {
+    throw new Error('metadata.workspace must be an object');
+  }
+  if (!isStringArray(value.visibleFiles) || value.visibleFiles.length === 0) {
+    throw new Error('metadata.workspace.visibleFiles must be a non-empty string[]');
+  }
+  if (value.visibleFiles.some((filePath) => filePath.trim().length === 0)) {
+    throw new Error('metadata.workspace.visibleFiles cannot contain empty paths');
+  }
+
+  return {
+    visibleFiles: value.visibleFiles,
+    capabilities: parseLessonWorkspaceCapabilities(value.capabilities),
+  };
+}
+
 export function parseLessonMetadata(raw: unknown): LessonMetadata {
   if (!isObject(raw)) {
     throw new Error('metadata must be an object');
@@ -46,6 +102,7 @@ export function parseLessonMetadata(raw: unknown): LessonMetadata {
     learningObjectives,
     passThreshold,
     hintPenalty,
+    workspace,
   } = raw;
 
   if (typeof track !== 'string') throw new Error('metadata.track must be a string');
@@ -71,6 +128,7 @@ export function parseLessonMetadata(raw: unknown): LessonMetadata {
     learningObjectives,
     passThreshold,
     hintPenalty: parseHintPenalty(hintPenalty),
+    workspace: parseLessonWorkspaceConfig(workspace),
   };
 }
 
@@ -168,6 +226,18 @@ export async function listLessonsForTrack(track: string) {
   }
 
   return lessons.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+export async function findNextLessonForTrack(track: string, lessonSlug: string): Promise<LessonMetadata | null> {
+  const lessons = await listLessonsForTrack(track);
+  const candidates = lessons.filter((lesson) => lesson.prerequisites.includes(lessonSlug));
+
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  candidates.sort((a, b) => a.title.localeCompare(b.title));
+  return candidates[0];
 }
 
 export async function validateCurriculumStructure() {

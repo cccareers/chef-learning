@@ -6,7 +6,7 @@ import { ChefAuthProvider } from '~/components/chat/ChefAuthWrapper';
 import { UserProvider } from '~/components/UserProvider';
 import { LearnWorkspace } from '~/components/learn/LearnWorkspace';
 import { isLearningMvpEnabled } from '~/lib/flags/learning';
-import { loadLessonBundle } from '~/lib/learning/curriculum';
+import { findNextLessonForTrack, loadLessonBundle } from '~/lib/learning/curriculum';
 
 export const meta: MetaFunction<typeof loader> = ({ data }) => {
   if (!data) {
@@ -30,14 +30,16 @@ export async function loader({ params }: LoaderFunctionArgs) {
 
   try {
     const lesson = await loadLessonBundle(track, lessonSlug);
-    return json({ lesson });
+    const nextLesson = await findNextLessonForTrack(track, lessonSlug);
+    const nextLessonPath = nextLesson ? `/learn/${encodeURIComponent(track)}/${encodeURIComponent(nextLesson.lessonSlug)}` : null;
+    return json({ lesson, nextLessonPath });
   } catch (error) {
     throw new Response((error as Error).message, { status: 404 });
   }
 }
 
 export default function LearnRoute() {
-  const { lesson } = useLoaderData<typeof loader>();
+  const { lesson, nextLessonPath } = useLoaderData<typeof loader>();
 
   return (
     <div className="flex size-full flex-col bg-bolt-elements-background-depth-1">
@@ -46,7 +48,7 @@ export default function LearnRoute() {
         {() => (
           <ChefAuthProvider redirectIfUnauthenticated={true}>
             <UserProvider>
-              <LearnWorkspace lesson={lesson} />
+              <LearnWorkspace lesson={lesson} nextLessonPath={nextLessonPath} />
             </UserProvider>
           </ChefAuthProvider>
         )}

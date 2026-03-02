@@ -14,6 +14,7 @@ import { useTeamsInitializer } from '~/lib/stores/startup/useTeamsInitializer';
 import { ContainerBootState, useContainerBootState } from '~/lib/stores/containerBootState';
 import { getConvexAuthToken, useConvexSessionIdOrNullOrLoading } from '~/lib/stores/sessionId';
 import { workbenchStore } from '~/lib/stores/workbench.client';
+import { learningWorkspacePolicyStore, normalizeVisibleFilesAllowlist } from '~/lib/stores/learningWorkspacePolicy';
 import { webcontainer } from '~/lib/webcontainer';
 import type { CheckAssertionResult, LessonBundle } from '~/lib/learning/types';
 import { LessonPanel } from './LessonPanel';
@@ -22,9 +23,10 @@ import { ChecksPanel } from './ChecksPanel';
 
 interface LearnWorkspaceProps {
   lesson: LessonBundle;
+  nextLessonPath: string | null;
 }
 
-export function LearnWorkspace({ lesson }: LearnWorkspaceProps) {
+export function LearnWorkspace({ lesson, nextLessonPath }: LearnWorkspaceProps) {
   const chatIdRef = useRef(crypto.randomUUID());
   const seededLessonKeyRef = useRef<string | null>(null);
 
@@ -52,11 +54,17 @@ export function LearnWorkspace({ lesson }: LearnWorkspaceProps) {
   const selectedTeamSlug = useSelectedTeamSlug();
   const teamSlug = useStore(selectedTeamSlugStore);
   const bootState = useContainerBootState();
+  const lessonVisibleFiles = useMemo(() => normalizeVisibleFilesAllowlist(lesson.metadata.workspace.visibleFiles), [lesson]);
+  const defaultLessonFile = useMemo(() => lessonVisibleFiles.values().next().value as string | undefined, [lessonVisibleFiles]);
 
   useEffect(() => {
     workbenchStore.showWorkbench.set(true);
-    return () => workbenchStore.showWorkbench.set(false);
-  }, []);
+    learningWorkspacePolicyStore.set(lesson.metadata.workspace);
+    return () => {
+      workbenchStore.showWorkbench.set(false);
+      learningWorkspacePolicyStore.set(null);
+    };
+  }, [lesson.metadata.workspace]);
 
   useEffect(() => {
     if (!selectedTeamSlug || chatInitialized) {
@@ -94,7 +102,9 @@ export function LearnWorkspace({ lesson }: LearnWorkspaceProps) {
       }
 
       seededLessonKeyRef.current = lessonKey;
-      workbenchStore.setSelectedFile(`${WORK_DIR}/src/lesson.ts` as any);
+      if (defaultLessonFile) {
+        workbenchStore.setSelectedFile(defaultLessonFile as any);
+      }
     })();
 
     return () => {
@@ -108,7 +118,22 @@ export function LearnWorkspace({ lesson }: LearnWorkspaceProps) {
     lesson.metadata.version,
     lesson.starterFiles,
     selectedTeamSlug,
+    defaultLessonFile,
   ]);
+
+  useEffect(() => {
+    if (submissionStatus !== 'passed' || !nextLessonPath) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      window.location.assign(nextLessonPath);
+    }, 900);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [nextLessonPath, submissionStatus]);
 
   function buildLessonFilesPayload() {
     const files: Record<string, string> = {};
@@ -324,6 +349,7 @@ export function LearnWorkspace({ lesson }: LearnWorkspaceProps) {
           <ChecksPanel
             visibleStatus={visibleStatus}
             submissionStatus={submissionStatus}
+            passThreshold={lesson.metadata.passThreshold}
             visibleChecks={visibleChecks}
             hiddenFeedback={hiddenFeedback}
             scoreBreakdown={scoreBreakdown}
