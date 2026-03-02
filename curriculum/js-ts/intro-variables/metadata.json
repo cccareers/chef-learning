@@ -1,0 +1,19 @@
+{
+  "track": "js-ts",
+  "lessonSlug": "intro-variables",
+  "version": "1.0.0",
+  "title": "Intro to Variables",
+  "difficulty": "beginner",
+  "estimatedMinutes": 10,
+  "prerequisites": [],
+  "learningObjectives": [
+    "Declare and assign variables",
+    "Use const for immutable values"
+  ],
+  "passThreshold": 100,
+  "hintPenalty": {
+    "tier1": 10,
+    "tier2": 20,
+    "tier3": 30
+  }
+}

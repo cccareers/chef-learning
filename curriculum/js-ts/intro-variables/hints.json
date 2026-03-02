@@ -1,0 +1,5 @@
+[
+  "Use `const` for both values.",
+  "A string needs quotes. A number does not.",
+  "Example format: `const label = \"text\";`"
+]

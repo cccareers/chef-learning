@@ -1,0 +1,19 @@
+{
+  "track": "js-ts",
+  "lessonSlug": "functions-basics",
+  "version": "1.0.0",
+  "title": "Function Basics",
+  "difficulty": "beginner",
+  "estimatedMinutes": 15,
+  "prerequisites": ["intro-variables"],
+  "learningObjectives": [
+    "Define a function",
+    "Return computed values"
+  ],
+  "passThreshold": 100,
+  "hintPenalty": {
+    "tier1": 10,
+    "tier2": 20,
+    "tier3": 30
+  }
+}
